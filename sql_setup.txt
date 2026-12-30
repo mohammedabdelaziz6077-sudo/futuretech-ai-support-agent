@@ -1,0 +1,31 @@
+create extension if not exists vector;
+
+create table public.academy_documents (
+  id        bigserial primary key,
+  content   text,
+  metadata  jsonb,
+  embedding vector(1024)
+);
+
+create function public.match_academy_documents (
+  query_embedding vector(1024),
+  match_count int default null,
+  filter jsonb default '{}'
+) returns table (id bigint, content text, metadata jsonb, similarity float)
+language plpgsql
+as $$
+#variable_conflict use_column
+begin
+  return query
+  select id, content, metadata,
+         1 - (academy_documents.embedding <=> query_embedding) as similarity
+  from public.academy_documents
+  where metadata @> filter
+  order by academy_documents.embedding <=> query_embedding
+  limit match_count;
+end;
+$$;
+
+alter table public.academy_documents enable row level security;
+grant all on public.academy_documents to service_role;
+grant usage, select on sequence public.academy_documents_id_seq to service_role;
